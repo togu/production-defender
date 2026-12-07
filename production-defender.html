@@ -402,7 +402,7 @@
       quizMnemonic.textContent = activeQuiz.mnemonic;
       quizMnemonic.hidden = false;
       quizHint.hidden = true;
-      quizContinue.textContent = wave === WAVE_COUNT ? "Auswertung ansehen" : "Weiter zur nächsten Welle";
+      quizContinue.textContent = wave === WAVE_COUNT ? "Endboss herausfordern" : "Weiter zur nächsten Welle";
       quizContinue.hidden = false;
       quizContinue.focus();
     }
@@ -410,8 +410,16 @@
     function continueAfterQuiz() {
       if (gameState !== "quiz" || !quizAnswered) return;
       quizModal.hidden = true;
-      if (wave === WAVE_COUNT) finishGame(true);
+      if (wave === WAVE_COUNT) startBossFight();
       else startWave(wave + 1);
+    }
+
+    function startBossFight() {
+      waveSpawned = ENEMIES_PER_WAVE;
+      enemies = []; bullets = []; enemyShots = [];
+      bossSpawned = false;
+      gameState = "playing";
+      spawnBoss();
     }
 
     function demoFinishWave() {
@@ -425,9 +433,14 @@
       gameState = won ? "victory" : "gameover";
       highScore = Math.max(highScore, score);
       localStorage.setItem("productionDefenderHighScore", String(highScore));
-      endTitle.textContent = won ? "DEPLOYMENT ERFOLGREICH!" : "SYSTEM DOWN";
+      const perfectCoachRun = correctAnswers === WAVE_COUNT;
+      endTitle.textContent = won
+        ? perfectCoachRun ? "DEPLOYMENT ERFOLGREICH!" : "TOKEN TITAN BESIEGT!"
+        : "SYSTEM DOWN";
       endSummary.textContent = won
-        ? `Alle 10 Wellen überstanden · Score ${score}`
+        ? perfectCoachRun
+          ? `Alle 10 Fragen richtig und den Token Titan besiegt · Score ${score}`
+          : `Token Titan besiegt · ${correctAnswers}/10 Quizfragen richtig · Score ${score}`
         : `Uptime beendet · Score ${score}`;
       const coachRank = correctAnswers >= 8 ? "Token-Sparfuchs!" :
         correctAnswers >= 5 ? "Prompt-Profi in Ausbildung!" : "Token-Steuer fällig!";
@@ -801,7 +814,7 @@
       particles = particles.filter(p => p.life > 0);
 
       if (waveSpawned === ENEMIES_PER_WAVE && enemies.length === 0) {
-        if (wave === WAVE_COUNT && !bossSpawned) spawnBoss();
+        if (wave === WAVE_COUNT && bossSpawned) finishGame(true);
         else openQuiz();
       }
     }

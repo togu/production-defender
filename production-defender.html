@@ -148,13 +148,14 @@
     let score = 0, highScore = Number(localStorage.getItem("productionDefenderHighScore") || 0);
     let lives = 3, integrity = 100, wave = 1, gameState = "playing", spawnTimer = 0, powerTimer = 0;
     let waveSpawned = 0, correctAnswers = 0, activeQuiz = null, quizAnswered = false;
+    let bossSpawned = false, bossBannerTimer = 0;
     let autoFire = false, shield = false, rapidUntil = 0, lastShot = 0;
     let powerShotCharge = 1;
     let shake = 0, flash = 0, lastTime = 0;
     let muted = false, audioCtx = null;
 
     const player = { x: W / 2, y: 548, w: 74, h: 34, speed: 520 };
-    let enemies = [], bullets = [], particles = [], powerups = [];
+    let enemies = [], bullets = [], enemyShots = [], particles = [], powerups = [];
     const scenery = [];
     let sceneryOffset = 0;
     const quizQuestions = [
@@ -314,7 +315,7 @@
       powerShotCharge = 1;
       waveSpawned = 0; activeQuiz = null; quizAnswered = false;
       autoFire = false; shield = false; keys.clear();
-      enemies = []; bullets = []; particles = []; powerups = [];
+      enemies = []; bullets = []; enemyShots = []; particles = []; powerups = [];
       resetScenery();
       player.x = W / 2; lastTime = performance.now();
       quizModal.hidden = true; endModal.hidden = true;
@@ -325,6 +326,9 @@
       wave = nextWave;
       waveSpawned = 0;
       spawnTimer = 0.45;
+      bossSpawned = false;
+      bossBannerTimer = 0;
+      enemyShots = [];
       gameState = "playing";
       quizModal.hidden = true;
     }
@@ -346,7 +350,7 @@
       if (gameState !== "playing") return;
       gameState = "quiz";
       keys.delete(" ");
-      bullets = [];
+      bullets = []; enemyShots = [];
       activeQuiz = { ...quizQuestions[wave - 1], answers: prepareAnswers(quizQuestions[wave - 1]) };
       quizAnswered = false;
       quizModal.className = "quiz-modal";
@@ -412,7 +416,7 @@
 
     function demoFinishWave() {
       enemies = [];
-      bullets = [];
+      bullets = []; enemyShots = [];
       waveSpawned = ENEMIES_PER_WAVE;
       openQuiz();
     }
@@ -482,6 +486,40 @@
           hp: 1, maxHp: 1, vy: 82 * difficulty, phase: Math.random() * 6.28 };
       }
       enemies.push(enemy);
+    }
+
+    function spawnBoss() {
+      const w = 230, h = 112;
+      enemies.push({
+        type: "Token-Titan",
+        boss: true,
+        x: W / 2 - w / 2,
+        y: 118,
+        baseY: 118,
+        w, h,
+        hp: 30,
+        maxHp: 30,
+        vx: 165,
+        phase: 0,
+        shotTimer: 1.35
+      });
+      bossSpawned = true;
+      bossBannerTimer = 3.2;
+    }
+
+    function fireBossAttack(boss) {
+      const center = boss.x + boss.w / 2;
+      const aimedVelocity = (player.x - center) * 0.18;
+      [-1, 0, 1].forEach(spread => {
+        enemyShots.push({
+          x: center - 7 + spread * 24,
+          y: boss.y + boss.h - 4,
+          w: 14,
+          h: 20,
+          vx: aimedVelocity + spread * 85,
+          vy: 245
+        });
+      });
     }
 
     function spawnPowerup() {
@@ -610,6 +648,7 @@
     function update(dt) {
       shake = Math.max(0, shake - dt * 30);
       flash = Math.max(0, flash - dt);
+      bossBannerTimer = Math.max(0, bossBannerTimer - dt);
 
       if (gameState !== "playing") {
         if (gameState === "quiz") powerShotCharge = Math.min(1, powerShotCharge + dt);
@@ -648,6 +687,21 @@
       bullets = bullets.filter(b => b.y + b.h > 0);
 
       enemies.forEach(e => {
+        if (e.boss) {
+          e.phase += dt;
+          e.x += e.vx * dt;
+          if (e.x <= 32 || e.x + e.w >= W - 32) {
+            e.vx *= -1;
+            e.x = Math.max(32, Math.min(W - e.w - 32, e.x));
+          }
+          e.y = e.baseY + Math.sin(e.phase * 1.8) * 22;
+          e.shotTimer -= dt;
+          if (e.shotTimer <= 0) {
+            fireBossAttack(e);
+            e.shotTimer = 1.55;
+          }
+          return;
+        }
         e.y += e.vy * dt;
         e.phase += dt * (e.type === "Kurzes Abstimmungs-Meeting" ? 8 : 1.5);
         if (e.type === "Kurzes Abstimmungs-Meeting") {
@@ -661,6 +715,13 @@
           e.x = center - e.w / 2;
         }
       });
+      enemyShots.forEach(shot => {
+        shot.x += shot.vx * dt;
+        shot.y += shot.vy * dt;
+      });
+      enemyShots = enemyShots.filter(shot =>
+        shot.y < H + 30 && shot.x > -30 && shot.x < W + 30
+      );
 
       powerups.forEach(p => { p.y += p.vy * dt; p.phase += dt * 4; });
       powerups = powerups.filter(p => p.y < H + 50);
@@ -678,12 +739,15 @@
               b.powered ? 30 : 7);
             shake = Math.max(shake, b.powered ? 9 : 3);
             if (e.hp <= 0) {
-              const points = e.type === "Freitag-17-Uhr-Deploy" ? 300 :
+              const points = e.boss ? 2500 :
+                             e.type === "Freitag-17-Uhr-Deploy" ? 300 :
                              e.type === "Scope Creep" ? 180 :
                              e.type === "Kurzes Abstimmungs-Meeting" ? 220 : 100;
               score += points;
               particlesBurst(e.x + e.w / 2, e.y + e.h / 2,
-                ["#ff4fd8", "#62edff", "#fff36a", "#78ffad"], 24);
+                ["#ff4fd8", "#62edff", "#fff36a", "#78ffad"],
+                e.boss ? 90 : 24);
+              if (e.boss) shake = Math.max(shake, 18);
               enemies.splice(j, 1); explodeSound();
             }
             break;
@@ -709,6 +773,18 @@
       if (gameState !== "playing") return;
 
       const playerBox = { x: player.x - player.w / 2, y: player.y - player.h / 2, w: player.w, h: player.h };
+      for (let i = enemyShots.length - 1; i >= 0; i--) {
+        const shot = enemyShots[i];
+        if (rects(shot, playerBox)) {
+          enemyShots.splice(i, 1);
+          particlesBurst(shot.x + shot.w / 2, shot.y + shot.h / 2,
+            ["#ff5fd8", "#ff8c56", "#fff36a"], 16);
+          damageIntegrity(20, "ship");
+          if (gameState === "gameover") break;
+        }
+      }
+      if (gameState !== "playing") return;
+
       for (let i = powerups.length - 1; i >= 0; i--) {
         const p = powerups[i];
         if (rects(p, playerBox)) {
@@ -724,7 +800,10 @@
       });
       particles = particles.filter(p => p.life > 0);
 
-      if (waveSpawned === ENEMIES_PER_WAVE && enemies.length === 0) openQuiz();
+      if (waveSpawned === ENEMIES_PER_WAVE && enemies.length === 0) {
+        if (wave === WAVE_COUNT && !bossSpawned) spawnBoss();
+        else openQuiz();
+      }
     }
 
     function roundedRect(x, y, w, h, r) {
@@ -752,7 +831,73 @@
       ctx.restore();
     }
 
+    function drawBoss(e) {
+      const healthRatio = e.hp / e.maxHp;
+      const coreColor = healthRatio > 0.5 ? "#ff4fd8" : healthRatio > 0.25 ? "#ff9f43" : "#ff5577";
+      ctx.save();
+      ctx.translate(e.x + e.w / 2, e.y + e.h / 2);
+      ctx.shadowBlur = 24;
+      ctx.shadowColor = coreColor;
+      ctx.fillStyle = "#15152d";
+      ctx.strokeStyle = coreColor;
+      ctx.lineWidth = 4;
+
+      ctx.beginPath();
+      ctx.moveTo(-e.w / 2, -e.h / 2 + 20);
+      ctx.lineTo(-e.w / 2 + 24, -e.h / 2 + 8);
+      ctx.lineTo(e.w / 2 - 24, -e.h / 2 + 8);
+      ctx.lineTo(e.w / 2, -e.h / 2 + 20);
+      ctx.lineTo(e.w / 2 - 12, e.h / 2 - 8);
+      ctx.lineTo(-e.w / 2 + 12, e.h / 2 - 8);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+
+      ctx.shadowBlur = 0;
+      for (const side of [-1, 1]) {
+        const panelX = side * 72;
+        ctx.fillStyle = "#202344";
+        ctx.strokeStyle = "#7965d7";
+        ctx.lineWidth = 2;
+        roundedRect(panelX - 24, -20, 48, 48, 6); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#63dfff";
+        for (let row = 0; row < 3; row++) {
+          ctx.fillRect(panelX - 14, -10 + row * 12, 28, 4);
+        }
+        ctx.fillStyle = "#ff5577";
+        ctx.fillRect(side * 43 - 5, -17, 10, 7);
+      }
+
+      ctx.shadowBlur = 20;
+      ctx.shadowColor = coreColor;
+      ctx.fillStyle = "#1c2444";
+      ctx.strokeStyle = coreColor;
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(0, 15, 29, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#f4fbff";
+      ctx.font = "bold 17px monospace";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("AI", 0, 15);
+      ctx.shadowBlur = 0;
+
+      ctx.fillStyle = "#fff1fb";
+      ctx.font = "bold 12px monospace";
+      ctx.fillText("TOKEN TITAN", 0, -36);
+      const barWidth = e.w - 24, barY = e.h / 2 + 13;
+      ctx.fillStyle = "#25243b";
+      ctx.fillRect(-barWidth / 2, barY, barWidth, 10);
+      ctx.fillStyle = coreColor;
+      ctx.fillRect(-barWidth / 2, barY, barWidth * healthRatio, 10);
+      ctx.strokeStyle = "#ffffff99";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(-barWidth / 2, barY, barWidth, 10);
+      ctx.restore();
+    }
+
     function drawEnemy(e) {
+      if (e.boss) {
+        drawBoss(e);
+        return;
+      }
       ctx.save();
       ctx.translate(e.x + e.w / 2, e.y + e.h / 2);
       ctx.shadowBlur = 13;
@@ -870,6 +1015,20 @@
 
       drawScenery();
       enemies.forEach(drawEnemy);
+      enemyShots.forEach(shot => {
+        ctx.save();
+        ctx.translate(shot.x + shot.w / 2, shot.y + shot.h / 2);
+        ctx.rotate(Math.atan2(shot.vy, shot.vx) - Math.PI / 2);
+        ctx.shadowBlur = 18;
+        ctx.shadowColor = "#ff4fd8";
+        ctx.fillStyle = "#ff5fd8";
+        ctx.beginPath();
+        ctx.moveTo(0, -13); ctx.lineTo(9, 0); ctx.lineTo(0, 13); ctx.lineTo(-9, 0);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#fff1fb";
+        ctx.fillRect(-2, -7, 4, 14);
+        ctx.restore();
+      });
       powerups.forEach(drawPowerup);
       bullets.forEach(b => {
         if (b.powered) {
@@ -903,6 +1062,20 @@
       ctx.globalAlpha = 1;
       drawPlayer();
       drawHud();
+      if (bossBannerTimer > 0) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, bossBannerTimer);
+        ctx.fillStyle = "#120d27ee";
+        ctx.strokeStyle = "#ff4fd8";
+        ctx.lineWidth = 2;
+        roundedRect(W / 2 - 160, 70, 320, 38, 9); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#ffd8f4";
+        ctx.font = "bold 17px monospace";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.shadowBlur = 14; ctx.shadowColor = "#ff4fd8";
+        ctx.fillText("END-BOSS: TOKEN TITAN", W / 2, 89);
+        ctx.restore();
+      }
 
       if (flash > 0) {
         ctx.fillStyle = `rgba(255, 70, 110, ${flash * 2})`;

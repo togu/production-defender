@@ -166,7 +166,8 @@
     let lives = 3, integrity = 100, wave = 1, gameState = "playing", spawnTimer = 0, powerTimer = 0;
     let waveSpawned = 0, correctAnswers = 0, activeQuiz = null, quizAnswered = false;
     let bossSpawned = false, bossBannerTimer = 0;
-    let autoFire = false, shield = false, rapidUntil = 0, lastShot = 0;
+    let autoFire = false, inputMode = "KEY", mouseX = W / 2;
+    let shield = false, rapidUntil = 0, lastShot = 0;
     let powerShotCharge = 1;
     let shake = 0, flash = 0, lastTime = 0;
     let muted = false, audioCtx = null;
@@ -305,6 +306,13 @@
     });
 
     window.addEventListener("keydown", e => {
+      if (e.key && e.key.toLowerCase() === "m" && !e.repeat) {
+        inputMode = inputMode === "KEY" ? "MOUSE" : "KEY";
+        keys.clear();
+        e.preventDefault();
+        return;
+      }
+
       if (gameState === "quiz") {
         if (["1", "2", "3", "Enter", " "].includes(e.key)) e.preventDefault();
         if (e.repeat) return;
@@ -328,6 +336,10 @@
       if (gameState === "playing") initAudio();
     });
     window.addEventListener("keyup", e => keys.delete(e.key));
+    canvas.addEventListener("pointermove", e => {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width > 0) mouseX = (e.clientX - rect.left) * W / rect.width;
+    });
     quizContinue.addEventListener("click", continueAfterQuiz);
     restartButton.addEventListener("click", reset);
 
@@ -700,7 +712,11 @@
 
       const left = keys.has("ArrowLeft") || keys.has("a") || keys.has("A");
       const right = keys.has("ArrowRight") || keys.has("d") || keys.has("D");
-      player.x += ((right ? 1 : 0) - (left ? 1 : 0)) * player.speed * dt;
+      if (inputMode === "MOUSE") {
+        player.x = mouseX;
+      } else {
+        player.x += ((right ? 1 : 0) - (left ? 1 : 0)) * player.speed * dt;
+      }
       player.x = Math.max(player.w / 2 + 8, Math.min(W - player.w / 2 - 8, player.x));
       sceneryOffset = (sceneryOffset + 75 * dt) % 44;
       scenery.forEach(item => {
@@ -1040,6 +1056,9 @@
       ctx.fillStyle = autoFire ? "#ff78dc" : "#68758f";
       ctx.font = "12px monospace";
       ctx.fillText(autoFire ? "AUTO-FIRE: ON" : "AUTO-FIRE: OFF  [F]", 24, 575);
+      ctx.fillStyle = inputMode === "MOUSE" ? "#8af0ff" : "#68758f";
+      ctx.textAlign = "left";
+      ctx.fillText(`EINGABEMODUS: ${inputMode} [M]`, 205, 575);
       if (performance.now() < rapidUntil) {
         ctx.fillStyle = "#ffe66d"; ctx.textAlign = "right";
         ctx.fillText(`KAFFEE ${(Math.max(0, rapidUntil-performance.now())/1000).toFixed(1)}s`, W-24, 575);

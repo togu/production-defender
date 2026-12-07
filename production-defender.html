@@ -956,12 +956,35 @@
       ctx.save();
       ctx.translate(p.x + p.w/2, p.y + p.h/2);
       ctx.rotate(Math.sin(p.phase) * 0.12);
-      ctx.shadowBlur = 18; ctx.shadowColor = p.type === "Kaffee" ? "#ffe66d" : "#67ffcf";
-      ctx.fillStyle = p.type === "Kaffee" ? "#ffe66d" : "#67ffcf";
-      ctx.beginPath(); ctx.arc(0, 0, 19, 0, Math.PI * 2); ctx.fill();
-      ctx.shadowBlur = 0; ctx.fillStyle = "#17203a";
-      ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillText(p.type === "Kaffee" ? "CAF" : "TEST", 0, 0);
+      ctx.shadowBlur = 18;
+      ctx.shadowColor = p.type === "Kaffee" ? "#ffe66d" : "#67ffcf";
+      if (p.type === "Kaffee") {
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#ffe66d";
+        ctx.beginPath(); ctx.arc(10, -1, 6, -Math.PI * 0.38, Math.PI * 0.38); ctx.stroke();
+        ctx.fillStyle = "#ffe66d";
+        ctx.strokeStyle = "#fff4ad";
+        ctx.beginPath();
+        ctx.moveTo(-10, -8); ctx.lineTo(9, -8); ctx.lineTo(7, 7);
+        ctx.quadraticCurveTo(0, 11, -7, 7); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = "#70421f";
+        ctx.beginPath(); ctx.ellipse(-0.5, -7, 8, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#fff4ad"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(-9, 12); ctx.quadraticCurveTo(0, 15, 9, 12); ctx.stroke();
+        ctx.strokeStyle = "#fff8d5"; ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(-4, -12); ctx.quadraticCurveTo(-8, -16, -4, -19);
+        ctx.moveTo(3, -12); ctx.quadraticCurveTo(7, -16, 3, -19);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = "#67ffcf";
+        ctx.beginPath(); ctx.arc(0, 0, 19, 0, Math.PI * 2); ctx.fill();
+        ctx.shadowBlur = 0; ctx.fillStyle = "#17203a";
+        ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText("TEST", 0, 0);
+      }
       ctx.restore();
     }
 

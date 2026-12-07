@@ -80,8 +80,9 @@
     }
     function shootSound() { tone(440, 0.055, "square", 0.025, 180); }
     function powerShotSound() {
-      tone(220, 0.13, "sawtooth", 0.045, 420);
-      tone(880, 0.1, "square", 0.025, -360);
+      tone(125, 0.22, "sawtooth", 0.075, 550);
+      tone(330, 0.22, "triangle", 0.06, 500);
+      setTimeout(() => tone(980, 0.16, "square", 0.05, -500), 80);
     }
     function explodeSound() { tone(90, 0.18, "sawtooth", 0.05, -55); }
     function powerSound() { tone(660, 0.16, "square", 0.035, 440); }
@@ -128,15 +129,19 @@
       const powered = powerShotCharge >= 1;
       if (powered) powerShotCharge = 0;
       bullets.push({
-        x: player.x - (powered ? 5 : 3),
-        y: player.y - (powered ? 22 : 18),
-        w: powered ? 10 : 6,
-        h: powered ? 24 : 16,
+        x: player.x - (powered ? 8 : 3),
+        y: player.y - (powered ? 25 : 18),
+        w: powered ? 16 : 6,
+        h: powered ? 30 : 16,
         vy: -650,
         damage: powered ? 2 : 1,
         powered
       });
-      if (powered) powerShotSound();
+      if (powered) {
+        powerShotSound();
+        shake = Math.max(shake, 6);
+        particlesBurst(player.x, player.y - 20, ["#fff36a", "#ff9f43", "#ffffff"], 18);
+      }
       else shootSound();
     }
 
@@ -264,8 +269,8 @@
             e.hp -= b.damage;
             particlesBurst(b.x + b.w / 2, b.y,
               b.powered ? ["#fff36a", "#ff9f43", "#ffffff"] : ["#61efff", "#fff7a1", "#ff5fd8"],
-              b.powered ? 14 : 7);
-            shake = Math.max(shake, 3);
+              b.powered ? 30 : 7);
+            shake = Math.max(shake, b.powered ? 9 : 3);
             if (e.hp <= 0) {
               const points = e.type === "Freitag-17-Uhr-Deploy" ? 300 :
                              e.type === "Scope Creep" ? 180 :
@@ -423,13 +428,17 @@
         ctx.fillStyle = "#67ffcf"; ctx.textAlign = "right"; ctx.fillText("UNIT-TEST SHIELD", W-24, 575);
       }
       ctx.textAlign = "center";
+      ctx.font = "bold 14px monospace";
       ctx.fillStyle = powerShotCharge >= 1 ? "#ffe66d" : "#8490a8";
+      ctx.shadowBlur = powerShotCharge >= 1 ? 12 : 0;
+      ctx.shadowColor = "#ffad35";
       ctx.fillText(powerShotCharge >= 1 ? "POWER SHOT READY" : "POWER SHOT CHARGING", W/2, 575);
+      ctx.shadowBlur = 0;
       ctx.fillStyle = "#26324c";
-      roundedRect(W/2-75, 585, 150, 6, 3); ctx.fill();
+      roundedRect(W/2-100, 585, 200, 8, 4); ctx.fill();
       ctx.fillStyle = powerShotCharge >= 1 ? "#ffe66d" : "#7c88a0";
       if (powerShotCharge > 0) {
-        roundedRect(W/2-75, 585, 150 * powerShotCharge, 6, 3); ctx.fill();
+        roundedRect(W/2-100, 585, 200 * powerShotCharge, 8, 4); ctx.fill();
       }
     }
 
@@ -450,10 +459,27 @@
       enemies.forEach(drawEnemy);
       powerups.forEach(drawPowerup);
       bullets.forEach(b => {
-        ctx.fillStyle = b.powered ? "#fff36a" : "#dffcff";
-        ctx.shadowBlur = b.powered ? 18 : 12;
-        ctx.shadowColor = b.powered ? "#ff9f43" : "#80efff";
-        ctx.fillRect(b.x, b.y, b.w, b.h);
+        if (b.powered) {
+          ctx.save();
+          ctx.shadowBlur = 30;
+          ctx.shadowColor = "#ff8c24";
+          ctx.fillStyle = "#ff8c24";
+          ctx.fillRect(b.x - 7, b.y - 8, b.w + 14, b.h + 16);
+          const beam = ctx.createLinearGradient(b.x, b.y, b.x + b.w, b.y);
+          beam.addColorStop(0, "#ff8c24");
+          beam.addColorStop(0.5, "#fff36a");
+          beam.addColorStop(1, "#ff8c24");
+          ctx.fillStyle = beam;
+          ctx.fillRect(b.x, b.y, b.w, b.h);
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(b.x + b.w / 2 - 2, b.y, 4, b.h);
+          ctx.restore();
+        } else {
+          ctx.fillStyle = "#dffcff";
+          ctx.shadowBlur = 12;
+          ctx.shadowColor = "#80efff";
+          ctx.fillRect(b.x, b.y, b.w, b.h);
+        }
       });
       ctx.shadowBlur = 0;
       particles.forEach(p => {

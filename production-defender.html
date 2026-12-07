@@ -396,8 +396,9 @@
       if (chosen.correct) {
         correctAnswers++;
         score += 250;
+        integrity = Math.min(100, integrity + 20);
         shield = true;
-        quizFeedback.textContent = "Richtig! +250 Punkte und ein Unit-Test-Schild für die nächste Welle.";
+        quizFeedback.textContent = "Richtig! +250 Punkte, +20% CORE und ein Unit-Test-Schild für die nächste Welle.";
         quizSuccessSound();
       } else {
         shield = false;
@@ -490,10 +491,11 @@
     function spawnEnemy() {
       const r = Math.random();
       const difficulty = 1 + (wave - 1) * 0.09;
+      const nullDifficulty = 1 + (wave - 1) * 0.025;
       let enemy;
       if (r < 0.38) {
         enemy = { type: "NullPointer", x: 30 + Math.random() * (W - 60), y: -36, w: 34, h: 34,
-          hp: 1, maxHp: 1, vy: (115 + Math.random() * 45) * difficulty, phase: 0 };
+          hp: 1, maxHp: 1, vy: (115 + Math.random() * 45) * nullDifficulty, phase: 0 };
       } else if (r < 0.68) {
         enemy = { type: "Scope Creep", x: 55 + Math.random() * (W - 110), y: -40, w: 54, h: 38,
           hp: 2, maxHp: 2, vy: 72 * difficulty, phase: 0, baseW: 54 };

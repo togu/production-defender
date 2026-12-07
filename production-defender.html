@@ -26,6 +26,73 @@
       background: repeating-linear-gradient(to bottom, transparent 0, transparent 3px, #7ecfff12 4px);
       mix-blend-mode: screen;
     }
+    .quiz-modal, .end-modal {
+      position: absolute; z-index: 3; inset: 72px 5% 32px;
+      display: flex; flex-direction: column; gap: 12px; overflow-y: auto;
+      padding: 22px clamp(16px, 4vw, 36px);
+      border: 1px solid #45dfff99; border-radius: 16px;
+      background: linear-gradient(145deg, #0b1328f5, #080a18f8 65%, #15102af5);
+      box-shadow: 0 0 36px #00d9ff33, inset 0 0 34px #5e4dff18;
+      backdrop-filter: blur(8px);
+    }
+    .quiz-modal[hidden], .end-modal[hidden], [hidden] { display: none !important; }
+    .quiz-modal.correct { animation: correct-flash .42s ease-out; }
+    .quiz-modal.incorrect { animation: incorrect-flash .42s ease-out; }
+    @keyframes correct-flash {
+      0% { box-shadow: 0 0 70px #47ff9b99, inset 0 0 50px #47ff9b44; }
+      100% { box-shadow: 0 0 36px #00d9ff33, inset 0 0 34px #5e4dff18; }
+    }
+    @keyframes incorrect-flash {
+      0% { box-shadow: 0 0 70px #ff456699, inset 0 0 50px #ff456644; }
+      100% { box-shadow: 0 0 36px #00d9ff33, inset 0 0 34px #5e4dff18; }
+    }
+    .modal-kicker {
+      margin: 0; color: #62eaff; font: 700 clamp(14px, 2vw, 19px) monospace;
+      letter-spacing: .08em; text-shadow: 0 0 12px #00d9ff88;
+    }
+    .quiz-question {
+      margin: 0; color: #f0f7ff; font-size: clamp(16px, 2vw, 21px);
+      font-weight: 650; line-height: 1.4;
+    }
+    .quiz-options { display: grid; gap: 8px; }
+    .answer-button, .continue-button, .restart-button {
+      border: 1px solid #4b7aa1; border-radius: 10px;
+      background: #101b32; color: #e8faff; text-align: left;
+      padding: 11px 14px; font: 500 14px/1.35 "Segoe UI", system-ui, sans-serif;
+      cursor: pointer; transition: background .15s, border-color .15s, transform .15s;
+    }
+    .answer-button:hover:not(:disabled), .continue-button:hover, .restart-button:hover {
+      border-color: #69eaff; background: #142a42; transform: translateY(-1px);
+    }
+    .answer-button:focus-visible, .continue-button:focus-visible, .restart-button:focus-visible {
+      outline: 2px solid #ffe66d; outline-offset: 2px;
+    }
+    .answer-button:disabled { cursor: default; opacity: .78; }
+    .answer-button.correct { border-color: #61ffa5; background: #103527; }
+    .answer-button.wrong { border-color: #ff657e; background: #3a1725; }
+    .quiz-hint, .quiz-feedback, .quiz-mnemonic, .end-summary, .coach-score {
+      margin: 0; line-height: 1.45;
+    }
+    .quiz-hint { color: #93a6c2; font-size: 12px; }
+    .quiz-feedback { color: #f7fbff; font-weight: 700; }
+    .quiz-modal.correct .quiz-feedback { color: #76ffae; }
+    .quiz-modal.incorrect .quiz-feedback { color: #ff8293; }
+    .quiz-mnemonic {
+      color: #c7d7f0; border-left: 3px solid #58ddff;
+      padding: 8px 12px; background: #0c1930; font-size: 13px;
+    }
+    .continue-button, .restart-button {
+      align-self: flex-end; background: #102b3c; border-color: #60eaff;
+      color: #8af0ff; font-weight: 800; text-align: center;
+      padding: 11px 18px;
+    }
+    .end-modal { align-items: center; justify-content: center; text-align: center; }
+    .end-title {
+      margin: 0; color: #ff77db; font: 800 clamp(26px, 5vw, 44px) monospace;
+      text-shadow: 0 0 20px #ff4fd888;
+    }
+    .end-summary { color: #c6d6ef; font-size: 15px; }
+    .coach-score { color: #ffe66d; font: 700 clamp(15px, 2.4vw, 20px) monospace; }
     #mute {
       position: absolute; z-index: 4; top: 10px; right: 14px;
       width: 42px; height: 34px; border: 1px solid #66dfff88;
@@ -38,6 +105,21 @@
 <body>
   <main class="cabinet" id="cabinet">
     <canvas id="game" width="960" height="600" aria-label="Production Defender Arcade-Spiel"></canvas>
+    <section id="quiz-modal" class="quiz-modal" role="dialog" aria-modal="true" aria-labelledby="quiz-title" hidden>
+      <h1 id="quiz-title" class="modal-kicker"></h1>
+      <p id="quiz-question" class="quiz-question"></p>
+      <div id="quiz-options" class="quiz-options"></div>
+      <p id="quiz-feedback" class="quiz-feedback" aria-live="polite" hidden></p>
+      <p id="quiz-mnemonic" class="quiz-mnemonic" hidden></p>
+      <p id="quiz-hint" class="quiz-hint">Antwort per Klick oder Taste 1, 2 oder 3.</p>
+      <button id="quiz-continue" class="continue-button" type="button" hidden>Weiter zur nächsten Welle</button>
+    </section>
+    <section id="end-modal" class="end-modal" role="dialog" aria-modal="true" aria-labelledby="end-title" hidden>
+      <h1 id="end-title" class="end-title"></h1>
+      <p id="end-summary" class="end-summary"></p>
+      <p id="coach-score" class="coach-score"></p>
+      <button id="restart" class="restart-button" type="button">Nochmal deployen</button>
+    </section>
     <button id="mute" type="button" aria-label="Ton stumm schalten" title="Stummschalten">🔊</button>
   </main>
 
@@ -48,17 +130,103 @@
     const ctx = canvas.getContext("2d");
     const cabinet = document.getElementById("cabinet");
     const muteButton = document.getElementById("mute");
+    const quizModal = document.getElementById("quiz-modal");
+    const quizTitle = document.getElementById("quiz-title");
+    const quizQuestion = document.getElementById("quiz-question");
+    const quizOptions = document.getElementById("quiz-options");
+    const quizFeedback = document.getElementById("quiz-feedback");
+    const quizMnemonic = document.getElementById("quiz-mnemonic");
+    const quizHint = document.getElementById("quiz-hint");
+    const quizContinue = document.getElementById("quiz-continue");
+    const endModal = document.getElementById("end-modal");
+    const endTitle = document.getElementById("end-title");
+    const endSummary = document.getElementById("end-summary");
+    const coachScore = document.getElementById("coach-score");
+    const restartButton = document.getElementById("restart");
 
-    const W = 960, H = 600, keys = new Set();
+    const W = 960, H = 600, WAVE_COUNT = 10, ENEMIES_PER_WAVE = 8, keys = new Set();
     let score = 0, highScore = Number(localStorage.getItem("productionDefenderHighScore") || 0);
     let lives = 3, integrity = 100, wave = 1, gameState = "playing", spawnTimer = 0, powerTimer = 0;
+    let waveSpawned = 0, correctAnswers = 0, activeQuiz = null, quizAnswered = false;
     let autoFire = false, shield = false, rapidUntil = 0, lastShot = 0;
     let powerShotCharge = 1;
-    let shake = 0, flash = 0, elapsed = 0, lastTime = 0;
+    let shake = 0, flash = 0, lastTime = 0;
     let muted = false, audioCtx = null;
 
     const player = { x: W / 2, y: 548, w: 74, h: 34, speed: 520 };
     let enemies = [], bullets = [], particles = [], powerups = [];
+    const quizQuestions = [
+      {
+        question: "Wo gehören Tech-Stack, Architektur-Prinzipien und Build-Befehle hin, damit Copilot sie immer kennt?",
+        correct: "Kompakt in `.github/copilot-instructions.md` (oder `AGENTS.md` bei mehreren Agenten).",
+        trap: "Als 2.000-Zeilen-Epos, das man vor jeder Frage per Copy-Paste in den Chat wirft.",
+        joke: "Auf einen Post-it am Monitor kleben und den Laptop streng anstarren.",
+        mnemonic: "Kurz, strukturiert und im Imperativ direkt im Repo spart jeden Tag Tokens – und schont die Stimme."
+      },
+      {
+        question: "Dein Repo hat viele Sonderregeln für Tests, Datenbanken und Security. Wie legst du sie token-schonend ab?",
+        correct: "Modular in `.github/instructions/*.instructions.md` mit `applyTo`-Pfadfilter.",
+        trap: "Alles komplett in eine einzige globale Datei packen – sicher ist sicher.",
+        joke: "Als PDF im Confluence verstecken – da findet sie garantiert niemand, auch kein Token.",
+        mnemonic: "Mit `applyTo` lädt Copilot Fachregeln erst dann, wenn wirklich passende Dateien bearbeitet werden."
+      },
+      {
+        question: "Das Team erstellt ständig Unit-Tests oder PR-Reviews nach demselben Schema. Was ist am effizientesten?",
+        correct: "Als wiederverwendbare `.github/prompts/*.prompt.md` im Repo standardisieren.",
+        trap: "Jedes Mal spontan einen neuen Einzeiler eintippen und dreimal nachkorrigieren.",
+        joke: "Ein tägliches 45-Minuten-Meeting ansetzen, um gute Prompts laut vorzulesen.",
+        mnemonic: "Geprüfte Prompt Files im Repo sparen Rückfragen und teure Korrekturschleifen."
+      },
+      {
+        question: "Du willst ein größeres Feature über mehrere Dateien bauen. Wie startest du im Chat?",
+        correct: "Erst einen kurzen Plan erstellen lassen, kurz prüfen – und dann umsetzen lassen.",
+        trap: "Sofort \"Mach mal fertig\" schreiben und hoffen, dass der Diff irgendwie passt.",
+        joke: "Direkt auf `main` generieren lassen – echte Profis testen in Produktion.",
+        mnemonic: "Ein 2-Minuten-Plan verhindert, dass sich der Agent verrennt und hunderte Zeilen für die Tonne schreibt."
+      },
+      {
+        question: "Ein Service wirft einen fiesen Bug. Welchen Kontext gibst du Copilot mit?",
+        correct: "Nur die betroffenen Dateien, relevanten Symbole und die konkrete Fehlermeldung.",
+        trap: "Das gesamte Repository plus 14 offene Tabs – viel hilft schließlich viel.",
+        joke: "Gar keinen Kontext – wenn die KI wirklich schlau ist, soll sie halt raten.",
+        mnemonic: "Skalpell statt Gießkanne: weniger Rauschen bedeutet bessere Treffer und weniger Input-Tokens."
+      },
+      {
+        question: "Der Bug ist behoben, jetzt steht ein völlig neues Feature an. Was machst du im Chat?",
+        correct: "Konsequent einen neuen Chat starten (`+` bzw. `/clear`).",
+        trap: "Einfach im selben Endlos-Thread weiterschreiben, der kennt mich ja jetzt schon.",
+        joke: "Den Rechner komplett neu starten, damit die KI auch wirklich alles vergisst.",
+        mnemonic: "Jede Nachricht schickt die alte Historie erneut mit – ein frischer Chat stoppt \"Context Rot\"."
+      },
+      {
+        question: "Welcher Prompt liefert am zuverlässigsten direkt im ersten Anlauf sauberen Code?",
+        correct: "Ziel, betroffene Dateien, klare Tabus (\"keine Public API ändern\") und ein Prüfkriterium nennen.",
+        trap: "\"Räum die Klasse mal ein bisschen schöner auf, danke!\"",
+        joke: "\"Mach es einfach gut, sonst wechsel ich zu einem anderen Modell!\"",
+        mnemonic: "Klare Leitplanken und Abnahmekriterien verhindern langes Suchen und unnötige Iterationen."
+      },
+      {
+        question: "Du willst nur einfache Formatierungen, Getter oder kurze Doku ergänzen. Welches Modell wählst du?",
+        correct: "Ein schnelles, leichtes Modell statt des schwersten Reasoning-Modells.",
+        trap: "Immer das größte Reasoning-Modell – für Javadoc ist nur das Beste gut genug.",
+        joke: "Per Münzwurf entscheiden, das hält den Puls im Sprint schön oben.",
+        mnemonic: "Starke Reasoning-Modelle für harte Nüsse aufheben – das spart Zeit und Premium-Kontingent."
+      },
+      {
+        question: "Wann lohnt sich der autonome Agent-Modus wirklich statt Inline, Ask oder Edit?",
+        correct: "Bewusst bei mehrstufigen Aufgaben über mehrere Dateien hinweg.",
+        trap: "Immer – auch für einen einzelnen Tippfehler in einem Kommentar.",
+        joke: "Nur freitags ab 16:30 Uhr, damit das Wochenende richtig spannend bleibt.",
+        mnemonic: "Der Agent startet viele interne Schritte – für Kleinkram sind Inline, Ask und Edit deutlich sparsamer."
+      },
+      {
+        question: "Im Agent-Modus sind 25 MCP-Tools aktiv, du brauchst aber nur 2. Was schützt vor Token-Schwund und Irrwegen?",
+        correct: "Ungenutzte Tools abwählen und den Agenten gegen Linter, Compiler und Tests prüfen lassen.",
+        trap: "Alle Tools anlassen und noch fünf weitere Server verbinden – man weiß ja nie.",
+        joke: "Alle Tests löschen – ohne rote Tests gibt es schließlich keine Fehler.",
+        mnemonic: "Jedes aktive Tool belegt dauerhaft Kontext; harte Build- und Test-Checks beenden Halluzinationen sofort."
+      }
+    ];
 
     function initAudio() {
       if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -84,6 +252,19 @@
       tone(330, 0.22, "triangle", 0.06, 500);
       setTimeout(() => tone(980, 0.16, "square", 0.05, -500), 80);
     }
+    function quizSuccessSound() {
+      tone(523, 0.1, "square", 0.04, 130);
+      setTimeout(() => tone(784, 0.14, "square", 0.04, 180), 90);
+    }
+    function quizWrongSound() {
+      tone(260, 0.18, "sawtooth", 0.055, -120);
+      setTimeout(() => tone(145, 0.2, "sawtooth", 0.05, -35), 120);
+    }
+    function victorySound() {
+      tone(523, 0.15, "square", 0.045, 120);
+      setTimeout(() => tone(659, 0.15, "square", 0.045, 150), 130);
+      setTimeout(() => tone(784, 0.24, "square", 0.05, 200), 260);
+    }
     function explodeSound() { tone(90, 0.18, "sawtooth", 0.05, -55); }
     function powerSound() { tone(660, 0.16, "square", 0.035, 440); }
     function gameOverSound() {
@@ -99,21 +280,156 @@
     });
 
     window.addEventListener("keydown", e => {
+      if (gameState === "quiz") {
+        if (["1", "2", "3", "Enter", " "].includes(e.key)) e.preventDefault();
+        if (e.repeat) return;
+        if (["1", "2", "3"].includes(e.key)) answerQuiz(Number(e.key) - 1);
+        else if (e.key === "Enter" || e.key === " ") {
+          if (quizAnswered) continueAfterQuiz();
+        }
+        return;
+      }
+
       if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " ", "a", "A", "d", "D"].includes(e.key)) e.preventDefault();
+      if (e.key && e.key.toLowerCase() === "n" && gameState === "playing") {
+        e.preventDefault();
+        demoFinishWave();
+        return;
+      }
       keys.add(e.key);
       if (e.key === " " && gameState === "playing") shoot();
-      if (e.key && e.key.toLowerCase() === "f") autoFire = !autoFire;
-      if (e.key === "Enter" && gameState === "gameover") reset();
+      if (e.key && e.key.toLowerCase() === "f" && !e.repeat) autoFire = !autoFire;
+      if (e.key === "Enter" && (gameState === "gameover" || gameState === "victory")) reset();
       if (gameState === "playing") initAudio();
     });
     window.addEventListener("keyup", e => keys.delete(e.key));
+    quizContinue.addEventListener("click", continueAfterQuiz);
+    restartButton.addEventListener("click", reset);
 
     function reset() {
-      score = 0; lives = 3; integrity = 100; wave = 1; elapsed = 0;
+      score = 0; lives = 3; integrity = 100; wave = 1; correctAnswers = 0;
       spawnTimer = 0; powerTimer = 0; rapidUntil = 0;
       powerShotCharge = 1;
-      shield = false; enemies = []; bullets = []; particles = []; powerups = [];
-      player.x = W / 2; gameState = "playing"; lastTime = performance.now();
+      waveSpawned = 0; activeQuiz = null; quizAnswered = false;
+      autoFire = false; shield = false; keys.clear();
+      enemies = []; bullets = []; particles = []; powerups = [];
+      player.x = W / 2; lastTime = performance.now();
+      quizModal.hidden = true; endModal.hidden = true;
+      startWave(1);
+    }
+
+    function startWave(nextWave) {
+      wave = nextWave;
+      waveSpawned = 0;
+      spawnTimer = 0.45;
+      gameState = "playing";
+      quizModal.hidden = true;
+    }
+
+    function prepareAnswers(question) {
+      const answers = [
+        { text: question.correct, correct: true },
+        { text: question.trap, correct: false },
+        { text: question.joke, correct: false }
+      ];
+      for (let i = answers.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [answers[i], answers[j]] = [answers[j], answers[i]];
+      }
+      return answers;
+    }
+
+    function openQuiz() {
+      if (gameState !== "playing") return;
+      gameState = "quiz";
+      keys.delete(" ");
+      bullets = [];
+      activeQuiz = { ...quizQuestions[wave - 1], answers: prepareAnswers(quizQuestions[wave - 1]) };
+      quizAnswered = false;
+      quizModal.className = "quiz-modal";
+      quizTitle.textContent = `WAVE ${wave} CLEARED – AI-COACH CHECK`;
+      quizQuestion.textContent = activeQuiz.question;
+      quizOptions.replaceChildren();
+      activeQuiz.answers.forEach((answer, index) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "answer-button";
+        button.textContent = `${String.fromCharCode(65 + index)} · ${answer.text}`;
+        button.addEventListener("click", () => answerQuiz(index));
+        quizOptions.appendChild(button);
+      });
+      quizFeedback.hidden = true;
+      quizMnemonic.hidden = true;
+      quizHint.hidden = false;
+      quizContinue.hidden = true;
+      quizModal.hidden = false;
+      quizOptions.querySelector("button")?.focus();
+    }
+
+    function answerQuiz(index) {
+      if (gameState !== "quiz" || quizAnswered || !activeQuiz?.answers[index]) return;
+      quizAnswered = true;
+      const chosen = activeQuiz.answers[index];
+      const correctIndex = activeQuiz.answers.findIndex(answer => answer.correct);
+      const buttons = quizOptions.querySelectorAll("button");
+      buttons.forEach((button, buttonIndex) => {
+        button.disabled = true;
+        if (buttonIndex === correctIndex) button.classList.add("correct");
+        if (buttonIndex === index && !chosen.correct) button.classList.add("wrong");
+      });
+      quizModal.classList.remove("correct", "incorrect");
+      void quizModal.offsetWidth;
+      quizModal.classList.add(chosen.correct ? "correct" : "incorrect");
+      if (chosen.correct) {
+        correctAnswers++;
+        score += 250;
+        shield = true;
+        quizFeedback.textContent = "Richtig! +250 Punkte und ein Unit-Test-Schild für die nächste Welle.";
+        quizSuccessSound();
+      } else {
+        shield = false;
+        quizFeedback.textContent = "Token-Steuer fällig – kein Schild für die nächste Welle!";
+        quizWrongSound();
+      }
+      quizFeedback.hidden = false;
+      quizMnemonic.textContent = activeQuiz.mnemonic;
+      quizMnemonic.hidden = false;
+      quizHint.hidden = true;
+      quizContinue.textContent = wave === WAVE_COUNT ? "Auswertung ansehen" : "Weiter zur nächsten Welle";
+      quizContinue.hidden = false;
+      quizContinue.focus();
+    }
+
+    function continueAfterQuiz() {
+      if (gameState !== "quiz" || !quizAnswered) return;
+      quizModal.hidden = true;
+      if (wave === WAVE_COUNT) finishGame(true);
+      else startWave(wave + 1);
+    }
+
+    function demoFinishWave() {
+      enemies = [];
+      bullets = [];
+      waveSpawned = ENEMIES_PER_WAVE;
+      openQuiz();
+    }
+
+    function finishGame(won) {
+      gameState = won ? "victory" : "gameover";
+      highScore = Math.max(highScore, score);
+      localStorage.setItem("productionDefenderHighScore", String(highScore));
+      endTitle.textContent = won ? "DEPLOYMENT ERFOLGREICH!" : "SYSTEM DOWN";
+      endSummary.textContent = won
+        ? `Alle 10 Wellen überstanden · Score ${score}`
+        : `Uptime beendet · Score ${score}`;
+      const coachRank = correctAnswers >= 8 ? "Token-Sparfuchs!" :
+        correctAnswers >= 5 ? "Prompt-Profi in Ausbildung!" : "Token-Steuer fällig!";
+      coachScore.textContent = `${correctAnswers}/10 Fragen richtig – ${coachRank}`;
+      quizModal.hidden = true;
+      endModal.hidden = false;
+      restartButton.focus();
+      if (won) victorySound();
+      else gameOverSound();
     }
 
     function rects(a, b) {
@@ -186,10 +502,7 @@
       shake = 16; flash = 0.18;
       explodeSound();
       if (lives <= 0) {
-        gameState = "gameover";
-        highScore = Math.max(highScore, score);
-        localStorage.setItem("productionDefenderHighScore", String(highScore));
-        gameOverSound();
+        finishGame(false);
       }
     }
 
@@ -209,12 +522,11 @@
     }
 
     function update(dt) {
-      elapsed += dt;
-      wave = 1 + Math.floor(elapsed / 20);
       shake = Math.max(0, shake - dt * 30);
       flash = Math.max(0, flash - dt);
 
       if (gameState !== "playing") {
+        if (gameState === "quiz") powerShotCharge = Math.min(1, powerShotCharge + dt);
         particles.forEach(p => { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 180 * dt; });
         particles = particles.filter(p => p.life > 0);
         return;
@@ -227,10 +539,13 @@
       if (autoFire || keys.has(" ")) shoot();
       else powerShotCharge = Math.min(1, powerShotCharge + dt);
 
-      spawnTimer -= dt;
-      if (spawnTimer <= 0) {
-        spawnEnemy();
-        spawnTimer = Math.max(0.28, 1.05 - wave * 0.055) * (0.72 + Math.random() * 0.7);
+      if (waveSpawned < ENEMIES_PER_WAVE) {
+        spawnTimer -= dt;
+        if (spawnTimer <= 0) {
+          spawnEnemy();
+          waveSpawned++;
+          spawnTimer = Math.max(0.28, 1.05 - wave * 0.055) * (0.72 + Math.random() * 0.7);
+        }
       }
       powerTimer -= dt;
       if (powerTimer <= 0) {
@@ -300,6 +615,8 @@
         }
       }
 
+      if (gameState !== "playing") return;
+
       const playerBox = { x: player.x - player.w / 2, y: player.y - player.h / 2, w: player.w, h: player.h };
       for (let i = powerups.length - 1; i >= 0; i--) {
         const p = powerups[i];
@@ -315,6 +632,8 @@
         p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 160 * dt;
       });
       particles = particles.filter(p => p.life > 0);
+
+      if (waveSpawned === ENEMIES_PER_WAVE && enemies.length === 0) openQuiz();
     }
 
     function roundedRect(x, y, w, h, r) {
@@ -495,41 +814,11 @@
         ctx.fillStyle = `rgba(255, 70, 110, ${flash * 2})`;
         ctx.fillRect(-20, -20, W+40, H+40);
       }
-      if (gameState === "gameover") {
-        ctx.fillStyle = "rgba(3, 5, 14, 0.82)";
-        ctx.fillRect(0, 58, W, H-58);
-        ctx.textAlign = "center";
-        ctx.fillStyle = "#ff70cf"; ctx.shadowBlur = 20; ctx.shadowColor = "#ff70cf";
-        ctx.font = "bold 48px monospace"; ctx.fillText("SYSTEM DOWN", W/2, 250);
-        ctx.shadowBlur = 0;
-        const jokes = [
-          "Rollback fehlgeschlagen. Bitte starte das Wochenende neu.",
-          "Uptime beendet. Der Jira-Ticket-Exorzismus beginnt.",
-          "Alle Pods schlafen. Keiner hat sich abgemeldet.",
-          "Production hat gekündigt. Kannst du ein gutes Wort beim SRE-Team einlegen?",
-          "Deployment failed successfully."
-        ];
-        ctx.fillStyle = "#dffaff"; ctx.font = "18px monospace";
-        ctx.fillText(jokes[Math.floor(Math.random() * jokes.length)], W/2, 300);
-        ctx.fillStyle = "#15162c"; ctx.strokeStyle = "#69e7ff"; ctx.lineWidth = 3;
-        roundedRect(W/2-145, 350, 290, 58, 12); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = "#69e7ff"; ctx.font = "bold 18px monospace";
-        ctx.fillText("NOCHMAL DEPLOYEN", W/2, 386);
-        ctx.restore();
-        return;
-      }
       ctx.restore();
     }
 
     cabinet.addEventListener("pointerdown", e => {
-      if (gameState === "gameover") {
-        const rect = canvas.getBoundingClientRect();
-        const x = (e.clientX - rect.left) * W / rect.width;
-        const y = (e.clientY - rect.top) * H / rect.height;
-        if (x > W/2-145 && x < W/2+145 && y > 350 && y < 408) reset();
-      } else {
-        initAudio(); shoot();
-      }
+      if (gameState === "playing") { initAudio(); shoot(); }
     });
 
     function loop(time) {
@@ -538,6 +827,7 @@
       update(dt); draw();
       requestAnimationFrame(loop);
     }
+    startWave(1);
     lastTime = performance.now();
     requestAnimationFrame(loop);
   })();

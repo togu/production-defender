@@ -503,7 +503,7 @@
           y: 70 + i * 112,
           w, h,
           type: Math.random() < 0.68 ? "datacenter" : "ai",
-          speed: 68 + Math.random() * 18
+          speed: 75
         });
       }
     }
@@ -625,7 +625,7 @@
       sceneryOffset = (sceneryOffset + 75 * dt) % 44;
       scenery.forEach(item => {
         item.y += item.speed * dt;
-        if (item.y > H + 20) item.y = -item.h - Math.random() * 100;
+        if (item.y > H + 20) item.y -= scenery.length * 112;
       });
       if (autoFire || keys.has(" ")) shoot();
       else powerShotCharge = Math.min(1, powerShotCharge + dt);

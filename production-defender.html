@@ -494,7 +494,8 @@
       const nullDifficulty = 1 + (wave - 1) * 0.025;
       let enemy;
       if (r < 0.38) {
-        enemy = { type: "NullPointer", x: 30 + Math.random() * (W - 60), y: -36, w: 34, h: 34,
+        const maxSpawnX = W - player.w / 2 - 7;
+        enemy = { type: "NullPointer", x: 30 + Math.random() * (maxSpawnX - 30), y: -36, w: 34, h: 34,
           hp: 1, maxHp: 1, vy: (115 + Math.random() * 45) * nullDifficulty, phase: 0 };
       } else if (r < 0.68) {
         enemy = { type: "Scope Creep", x: 55 + Math.random() * (W - 110), y: -40, w: 54, h: 38,

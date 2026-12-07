@@ -1,0 +1,488 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Production Defender</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body {
+      display: grid; place-items: center;
+      background: radial-gradient(circle at 50% 35%, #18244a 0%, #080b16 58%, #03040a 100%);
+      font-family: "Segoe UI", system-ui, sans-serif;
+      color: #eafcff;
+    }
+    .cabinet {
+      position: relative; width: min(96vw, 960px); aspect-ratio: 16 / 10;
+      border: 1px solid #35d6ff55; border-radius: 18px;
+      overflow: hidden; background: #050713;
+      box-shadow: 0 0 30px #00b7ff26, inset 0 0 32px #151dff12;
+    }
+    canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
+    .cabinet::after {
+      content: ""; position: absolute; inset: 0; pointer-events: none;
+      background: repeating-linear-gradient(to bottom, transparent 0, transparent 3px, #7ecfff12 4px);
+      mix-blend-mode: screen;
+    }
+    #mute {
+      position: absolute; z-index: 4; top: 10px; right: 14px;
+      width: 42px; height: 34px; border: 1px solid #66dfff88;
+      border-radius: 8px; background: #091126cc; color: #c5f7ff;
+      font-size: 18px; cursor: pointer; backdrop-filter: blur(5px);
+    }
+    #mute:hover { background: #153050; }
+  </style>
+</head>
+<body>
+  <main class="cabinet" id="cabinet">
+    <canvas id="game" width="960" height="600" aria-label="Production Defender Arcade-Spiel"></canvas>
+    <button id="mute" type="button" aria-label="Ton stumm schalten" title="Stummschalten">🔊</button>
+  </main>
+
+  <script>
+  (() => {
+    "use strict";
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const cabinet = document.getElementById("cabinet");
+    const muteButton = document.getElementById("mute");
+
+    const W = 960, H = 600, keys = new Set();
+    let score = 0, highScore = Number(localStorage.getItem("productionDefenderHighScore") || 0);
+    let lives = 3, integrity = 100, wave = 1, gameState = "playing", spawnTimer = 0, powerTimer = 0;
+    let autoFire = false, shield = false, rapidUntil = 0, lastShot = 0;
+    let shake = 0, flash = 0, elapsed = 0, lastTime = 0;
+    let muted = false, audioCtx = null;
+
+    const player = { x: W / 2, y: 548, w: 74, h: 34, speed: 520 };
+    let enemies = [], bullets = [], particles = [], powerups = [];
+
+    function initAudio() {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+    }
+    function tone(freq, duration, type = "square", volume = 0.035, slide = 0) {
+      if (muted) return;
+      initAudio();
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (slide) osc.frequency.linearRampToValueAtTime(freq + slide, now + duration);
+      gain.gain.setValueAtTime(volume, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start(now); osc.stop(now + duration);
+    }
+    function shootSound() { tone(440, 0.055, "square", 0.025, 180); }
+    function explodeSound() { tone(90, 0.18, "sawtooth", 0.05, -55); }
+    function powerSound() { tone(660, 0.16, "square", 0.035, 440); }
+    function gameOverSound() {
+      tone(220, 0.15, "sawtooth", 0.04, -80);
+      setTimeout(() => tone(130, 0.35, "sawtooth", 0.04, -70), 180);
+    }
+
+    muteButton.addEventListener("click", () => {
+      muted = !muted;
+      muteButton.textContent = muted ? "🔇" : "🔊";
+      muteButton.setAttribute("aria-label", muted ? "Ton einschalten" : "Ton stumm schalten");
+      if (!muted) { initAudio(); powerSound(); }
+    });
+
+    window.addEventListener("keydown", e => {
+      if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " ", "a", "A", "d", "D"].includes(e.key)) e.preventDefault();
+      keys.add(e.key);
+      if (e.key === " " && gameState === "playing") shoot();
+      if (e.key && e.key.toLowerCase() === "f") autoFire = !autoFire;
+      if (e.key === "Enter" && gameState === "gameover") reset();
+      if (gameState === "playing") initAudio();
+    });
+    window.addEventListener("keyup", e => keys.delete(e.key));
+
+    function reset() {
+      score = 0; lives = 3; integrity = 100; wave = 1; elapsed = 0;
+      spawnTimer = 0; powerTimer = 0; rapidUntil = 0;
+      shield = false; enemies = []; bullets = []; particles = []; powerups = [];
+      player.x = W / 2; gameState = "playing"; lastTime = performance.now();
+    }
+
+    function rects(a, b) {
+      return a.x < b.x + b.w && a.x + a.w > b.x &&
+             a.y < b.y + b.h && a.y + a.h > b.y;
+    }
+
+    function shoot() {
+      const now = performance.now();
+      const cooldown = now < rapidUntil ? 85 : 260;
+      if (now - lastShot < cooldown) return;
+      lastShot = now;
+      bullets.push({ x: player.x - 3, y: player.y - 18, w: 6, h: 16, vy: -650 });
+      shootSound();
+    }
+
+    function spawnEnemy() {
+      const r = Math.random();
+      const difficulty = 1 + (wave - 1) * 0.09;
+      let enemy;
+      if (r < 0.38) {
+        enemy = { type: "NullPointer", x: 30 + Math.random() * (W - 60), y: -36, w: 34, h: 34,
+          hp: 1, maxHp: 1, vy: (115 + Math.random() * 45) * difficulty, phase: 0 };
+      } else if (r < 0.68) {
+        enemy = { type: "Scope Creep", x: 55 + Math.random() * (W - 110), y: -40, w: 54, h: 38,
+          hp: 2, maxHp: 2, vy: 72 * difficulty, phase: 0, baseW: 54 };
+      } else if (r < 0.86) {
+        enemy = { type: "Freitag-17-Uhr-Deploy", x: 65 + Math.random() * (W - 130), y: -48, w: 80, h: 48,
+          hp: 3, maxHp: 3, vy: 55 * difficulty, phase: 0 };
+      } else {
+        enemy = { type: "Kurzes Abstimmungs-Meeting", x: 60 + Math.random() * (W - 120), y: -38, w: 58, h: 38,
+          hp: 1, maxHp: 1, vy: 82 * difficulty, phase: Math.random() * 6.28 };
+      }
+      enemies.push(enemy);
+    }
+
+    function spawnPowerup() {
+      powerups.push({
+        type: Math.random() < 0.5 ? "Kaffee" : "Unit-Test",
+        x: 35 + Math.random() * (W - 70), y: -30, w: 38, h: 38, vy: 95, phase: Math.random() * 6
+      });
+    }
+
+    function particlesBurst(x, y, color, amount = 18) {
+      for (let i = 0; i < amount; i++) {
+        const a = Math.random() * Math.PI * 2, s = 45 + Math.random() * 260;
+        particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+          life: 0.35 + Math.random() * 0.55, maxLife: 0.9, size: 2 + Math.random() * 5,
+          color: color[Math.floor(Math.random() * color.length)] });
+      }
+    }
+
+    function loseLife() {
+      lives--;
+      shake = 16; flash = 0.18;
+      explodeSound();
+      if (lives <= 0) {
+        gameState = "gameover";
+        highScore = Math.max(highScore, score);
+        localStorage.setItem("productionDefenderHighScore", String(highScore));
+        gameOverSound();
+      }
+    }
+
+    function damageIntegrity(amount, source) {
+      if (source === "ship" && shield) {
+        shield = false;
+        shake = 10;
+        return;
+      }
+      integrity = Math.max(0, integrity - amount);
+      shake = Math.max(shake, source === "breach" ? 11 : 7);
+      flash = Math.max(flash, 0.1);
+      if (integrity === 0) {
+        integrity = 100;
+        loseLife();
+      }
+    }
+
+    function update(dt) {
+      elapsed += dt;
+      wave = 1 + Math.floor(elapsed / 20);
+      shake = Math.max(0, shake - dt * 30);
+      flash = Math.max(0, flash - dt);
+
+      if (gameState !== "playing") {
+        particles.forEach(p => { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 180 * dt; });
+        particles = particles.filter(p => p.life > 0);
+        return;
+      }
+
+      const left = keys.has("ArrowLeft") || keys.has("a") || keys.has("A");
+      const right = keys.has("ArrowRight") || keys.has("d") || keys.has("D");
+      player.x += ((right ? 1 : 0) - (left ? 1 : 0)) * player.speed * dt;
+      player.x = Math.max(player.w / 2 + 8, Math.min(W - player.w / 2 - 8, player.x));
+      if (autoFire || keys.has(" ")) shoot();
+
+      spawnTimer -= dt;
+      if (spawnTimer <= 0) {
+        spawnEnemy();
+        spawnTimer = Math.max(0.28, 1.05 - wave * 0.055) * (0.72 + Math.random() * 0.7);
+      }
+      powerTimer -= dt;
+      if (powerTimer <= 0) {
+        spawnPowerup();
+        powerTimer = 9 + Math.random() * 7;
+      }
+
+      bullets.forEach(b => b.y += b.vy * dt);
+      bullets = bullets.filter(b => b.y + b.h > 0);
+
+      enemies.forEach(e => {
+        e.y += e.vy * dt;
+        e.phase += dt * (e.type === "Kurzes Abstimmungs-Meeting" ? 8 : 1.5);
+        if (e.type === "Kurzes Abstimmungs-Meeting") {
+          e.x += Math.sin(e.phase) * 105 * dt;
+          e.x = Math.max(8, Math.min(W - e.w - 8, e.x));
+        }
+        if (e.type === "Scope Creep") {
+          const newW = Math.min(118, e.baseW + (1 - Math.max(0, e.y / (H * 0.7))) * 64);
+          const center = e.x + e.w / 2;
+          e.w = newW;
+          e.x = center - e.w / 2;
+        }
+      });
+
+      powerups.forEach(p => { p.y += p.vy * dt; p.phase += dt * 4; });
+      powerups = powerups.filter(p => p.y < H + 50);
+
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        const b = bullets[i];
+        let consumed = false;
+        for (let j = enemies.length - 1; j >= 0; j--) {
+          const e = enemies[j];
+          if (rects(b, e)) {
+            bullets.splice(i, 1); consumed = true;
+            e.hp--;
+            particlesBurst(b.x + b.w / 2, b.y, ["#61efff", "#fff7a1", "#ff5fd8"], 7);
+            shake = Math.max(shake, 3);
+            if (e.hp <= 0) {
+              const points = e.type === "Freitag-17-Uhr-Deploy" ? 300 :
+                             e.type === "Scope Creep" ? 180 :
+                             e.type === "Kurzes Abstimmungs-Meeting" ? 220 : 100;
+              score += points;
+              particlesBurst(e.x + e.w / 2, e.y + e.h / 2,
+                ["#ff4fd8", "#62edff", "#fff36a", "#78ffad"], 24);
+              enemies.splice(j, 1); explodeSound();
+            }
+            break;
+          }
+        }
+        if (consumed) continue;
+      }
+
+      for (let i = enemies.length - 1; i >= 0; i--) {
+        const e = enemies[i];
+        const hitbox = { x: player.x - player.w / 2 + 8, y: player.y - player.h / 2,
+                         w: player.w - 16, h: player.h };
+        const hitShip = rects(e, hitbox);
+        const breached = e.y + e.h >= H - 18;
+        if (hitShip || breached) {
+          enemies.splice(i, 1);
+          particlesBurst(e.x + e.w / 2, e.y + e.h / 2, ["#ff3e69", "#ffb86c", "#65efff"], 22);
+          damageIntegrity(breached && !hitShip ? 45 : 25, breached && !hitShip ? "breach" : "ship");
+          if (gameState === "gameover") break;
+        }
+      }
+
+      const playerBox = { x: player.x - player.w / 2, y: player.y - player.h / 2, w: player.w, h: player.h };
+      for (let i = powerups.length - 1; i >= 0; i--) {
+        const p = powerups[i];
+        if (rects(p, playerBox)) {
+          if (p.type === "Kaffee") rapidUntil = performance.now() + 5000;
+          else shield = true;
+          particlesBurst(p.x + p.w / 2, p.y + p.h / 2, ["#baff66", "#75efff", "#ffffff"], 30);
+          powerups.splice(i, 1); powerSound();
+        }
+      }
+
+      particles.forEach(p => {
+        p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 160 * dt;
+      });
+      particles = particles.filter(p => p.life > 0);
+    }
+
+    function roundedRect(x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, r);
+    }
+
+    function drawPlayer() {
+      ctx.save();
+      ctx.translate(player.x, player.y);
+      ctx.shadowBlur = 18; ctx.shadowColor = shield ? "#72ffb4" : "#36aaff";
+      ctx.fillStyle = shield ? "#9affc8" : "#66d8ff";
+      roundedRect(-37, -17, 74, 34, 7); ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#0b1833";
+      ctx.fillRect(-25, -8, 50, 10);
+      ctx.fillStyle = "#dffaff";
+      ctx.fillRect(-5, -22, 10, 10);
+      ctx.fillStyle = "#ff6bd4";
+      ctx.fillRect(-42, 7, 20, 7); ctx.fillRect(22, 7, 20, 7);
+      if (shield) {
+        ctx.strokeStyle = "#9affc8"; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(0, 0, 52, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawEnemy(e) {
+      ctx.save();
+      ctx.translate(e.x + e.w / 2, e.y + e.h / 2);
+      ctx.shadowBlur = 13;
+      let color = "#ff6b83";
+      if (e.type === "Scope Creep") color = "#ffb454";
+      if (e.type === "Freitag-17-Uhr-Deploy") color = "#ff4fd8";
+      if (e.type === "Kurzes Abstimmungs-Meeting") color = "#b78cff";
+      ctx.shadowColor = color; ctx.strokeStyle = color; ctx.fillStyle = "#15162c";
+      ctx.lineWidth = 3;
+      if (e.type === "Freitag-17-Uhr-Deploy") {
+        ctx.beginPath(); ctx.moveTo(-e.w/2, -e.h/2); ctx.lineTo(e.w/2, -e.h/2);
+        ctx.lineTo(e.w/2-8, e.h/2); ctx.lineTo(-e.w/2+8, e.h/2); ctx.closePath();
+      } else {
+        roundedRect(-e.w/2, -e.h/2, e.w, e.h, e.type === "Scope Creep" ? 12 : 6);
+      }
+      ctx.fill(); ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#f3f7ff";
+      ctx.font = e.type === "Freitag-17-Uhr-Deploy" ? "bold 10px monospace" : "bold 11px monospace";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      const label = e.type === "NullPointer" ? "NULL" :
+                    e.type === "Scope Creep" ? "SCOPE++" :
+                    e.type === "Freitag-17-Uhr-Deploy" ? "17:00 DEPLOY" : "MEETING";
+      ctx.fillText(label, 0, 0);
+      if (e.maxHp > 1) {
+        ctx.fillStyle = "#33405e";
+        ctx.fillRect(-e.w/2, e.h/2 + 7, e.w, 5);
+        ctx.fillStyle = "#fff06a";
+        ctx.fillRect(-e.w/2, e.h/2 + 7, e.w * (e.hp/e.maxHp), 5);
+      }
+      ctx.restore();
+    }
+
+    function drawPowerup(p) {
+      ctx.save();
+      ctx.translate(p.x + p.w/2, p.y + p.h/2);
+      ctx.rotate(Math.sin(p.phase) * 0.12);
+      ctx.shadowBlur = 18; ctx.shadowColor = p.type === "Kaffee" ? "#ffe66d" : "#67ffcf";
+      ctx.fillStyle = p.type === "Kaffee" ? "#ffe66d" : "#67ffcf";
+      ctx.beginPath(); ctx.arc(0, 0, 19, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 0; ctx.fillStyle = "#17203a";
+      ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(p.type === "Kaffee" ? "CAF" : "TEST", 0, 0);
+      ctx.restore();
+    }
+
+    function drawHud() {
+      ctx.fillStyle = "#090d1bdd";
+      ctx.fillRect(0, 0, W, 58);
+      ctx.strokeStyle = "#42dcff55"; ctx.beginPath(); ctx.moveTo(0, 58); ctx.lineTo(W, 58); ctx.stroke();
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#81eaff"; ctx.font = "bold 15px monospace";
+      ctx.fillText("SCORE", 24, 20);
+      ctx.fillStyle = "#fff"; ctx.font = "bold 22px monospace"; ctx.fillText(String(score).padStart(6, "0"), 24, 42);
+      ctx.fillStyle = "#ff77db"; ctx.font = "bold 15px monospace"; ctx.fillText("HIGHSCORE", 182, 20);
+      ctx.fillStyle = "#fff"; ctx.font = "bold 22px monospace"; ctx.fillText(String(highScore).padStart(6, "0"), 182, 42);
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#adadff"; ctx.font = "bold 15px monospace"; ctx.fillText("WAVE", W/2, 20);
+      ctx.fillStyle = "#fff"; ctx.font = "bold 22px monospace"; ctx.fillText(String(wave).padStart(2, "0"), W/2, 42);
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#a9c5e8"; ctx.font = "bold 12px monospace"; ctx.fillText("CORE", 582, 30);
+      const barX = 630, barY = 22, barW = 180, barH = 16;
+      const integrityColor = integrity > 60 ? "#78ffad" : integrity > 30 ? "#ffe66d" : "#ff5577";
+      ctx.fillStyle = "#26324c"; roundedRect(barX, barY, barW, barH, 5); ctx.fill();
+      if (integrity > 0) {
+        ctx.fillStyle = integrityColor;
+        roundedRect(barX, barY, barW * integrity / 100, barH, 5); ctx.fill();
+      }
+      ctx.strokeStyle = `${integrityColor}99`; ctx.lineWidth = 1;
+      roundedRect(barX, barY, barW, barH, 5); ctx.stroke();
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#78ffad"; ctx.font = "bold 15px monospace"; ctx.fillText("UPTIME", W - 24, 20);
+      ctx.font = "24px sans-serif";
+      ctx.fillText("■ ".repeat(lives).trim() || "offline", W - 24, 43);
+      ctx.textAlign = "left";
+      ctx.fillStyle = autoFire ? "#ff78dc" : "#68758f";
+      ctx.font = "12px monospace";
+      ctx.fillText(autoFire ? "AUTO-FIRE: ON" : "AUTO-FIRE: OFF  [F]", 24, 575);
+      if (performance.now() < rapidUntil) {
+        ctx.fillStyle = "#ffe66d"; ctx.textAlign = "right";
+        ctx.fillText(`KAFFEE ${(Math.max(0, rapidUntil-performance.now())/1000).toFixed(1)}s`, W-24, 575);
+      } else if (shield) {
+        ctx.fillStyle = "#67ffcf"; ctx.textAlign = "right"; ctx.fillText("UNIT-TEST SHIELD", W-24, 575);
+      }
+    }
+
+    function draw() {
+      ctx.save();
+      if (shake > 0) ctx.translate((Math.random()-.5)*shake, (Math.random()-.5)*shake);
+      const bg = ctx.createLinearGradient(0, 58, 0, H);
+      bg.addColorStop(0, "#090d20"); bg.addColorStop(1, "#03050d");
+      ctx.fillStyle = bg; ctx.fillRect(-20, -20, W+40, H+40);
+
+      ctx.strokeStyle = "#263a6266"; ctx.lineWidth = 1;
+      for (let y = 88; y < H; y += 44) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+      }
+      ctx.strokeStyle = "#15304a"; ctx.setLineDash([4, 10]);
+      ctx.beginPath(); ctx.moveTo(0, H-18); ctx.lineTo(W, H-18); ctx.stroke(); ctx.setLineDash([]);
+
+      enemies.forEach(drawEnemy);
+      powerups.forEach(drawPowerup);
+      ctx.fillStyle = "#dffcff";
+      ctx.shadowBlur = 12; ctx.shadowColor = "#80efff";
+      bullets.forEach(b => ctx.fillRect(b.x, b.y, b.w, b.h));
+      ctx.shadowBlur = 0;
+      particles.forEach(p => {
+        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x, p.y, p.size, p.size);
+      });
+      ctx.globalAlpha = 1;
+      drawPlayer();
+      drawHud();
+
+      if (flash > 0) {
+        ctx.fillStyle = `rgba(255, 70, 110, ${flash * 2})`;
+        ctx.fillRect(-20, -20, W+40, H+40);
+      }
+      if (gameState === "gameover") {
+        ctx.fillStyle = "rgba(3, 5, 14, 0.82)";
+        ctx.fillRect(0, 58, W, H-58);
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#ff70cf"; ctx.shadowBlur = 20; ctx.shadowColor = "#ff70cf";
+        ctx.font = "bold 48px monospace"; ctx.fillText("SYSTEM DOWN", W/2, 250);
+        ctx.shadowBlur = 0;
+        const jokes = [
+          "Rollback fehlgeschlagen. Bitte starte das Wochenende neu.",
+          "Uptime beendet. Der Jira-Ticket-Exorzismus beginnt.",
+          "Alle Pods schlafen. Keiner hat sich abgemeldet.",
+          "Production hat gekündigt. Kannst du ein gutes Wort beim SRE-Team einlegen?",
+          "Deployment failed successfully."
+        ];
+        ctx.fillStyle = "#dffaff"; ctx.font = "18px monospace";
+        ctx.fillText(jokes[Math.floor(Math.random() * jokes.length)], W/2, 300);
+        ctx.fillStyle = "#15162c"; ctx.strokeStyle = "#69e7ff"; ctx.lineWidth = 3;
+        roundedRect(W/2-145, 350, 290, 58, 12); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#69e7ff"; ctx.font = "bold 18px monospace";
+        ctx.fillText("NOCHMAL DEPLOYEN", W/2, 386);
+        ctx.restore();
+        return;
+      }
+      ctx.restore();
+    }
+
+    cabinet.addEventListener("pointerdown", e => {
+      if (gameState === "gameover") {
+        const rect = canvas.getBoundingClientRect();
+        const x = (e.clientX - rect.left) * W / rect.width;
+        const y = (e.clientY - rect.top) * H / rect.height;
+        if (x > W/2-145 && x < W/2+145 && y > 350 && y < 408) reset();
+      } else {
+        initAudio(); shoot();
+      }
+    });
+
+    function loop(time) {
+      const dt = Math.min(0.033, ((time - lastTime) || 16) / 1000);
+      lastTime = time;
+      update(dt); draw();
+      requestAnimationFrame(loop);
+    }
+    lastTime = performance.now();
+    requestAnimationFrame(loop);
+  })();
+  </script>
+</body>
+</html>

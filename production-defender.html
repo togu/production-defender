@@ -78,13 +78,27 @@
     .quiz-modal.correct .quiz-feedback { color: #76ffae; }
     .quiz-modal.incorrect .quiz-feedback { color: #ff8293; }
     .quiz-mnemonic {
-      color: #c7d7f0; border-left: 3px solid #58ddff;
-      padding: 8px 12px; background: #0c1930; font-size: 13px;
+      color: #fff1b3; font-size: clamp(14px, 1.8vw, 17px);
+      font-weight: 750; line-height: 1.5; text-align: center;
     }
-    .continue-button, .restart-button {
+    .continue-button {
+      align-self: stretch; width: 100%; display: flex; flex-direction: column;
+      align-items: center; gap: 8px; padding: 16px 20px;
+      border-color: #ffe66d; color: #fff8d5; font-weight: 800;
+      text-align: center; background: linear-gradient(135deg, #342c16, #102b3c 75%);
+      box-shadow: 0 0 20px #ffe66d30, inset 0 0 18px #ffe66d12;
+    }
+    .continue-button:hover {
+      border-color: #fff3a1; background: linear-gradient(135deg, #49401c, #15364b 75%);
+      box-shadow: 0 0 28px #ffe66d55, inset 0 0 20px #ffe66d20;
+    }
+    .continue-label {
+      color: #8af0ff; font: 700 11px/1.3 monospace;
+      letter-spacing: .08em; text-transform: uppercase;
+    }
+    .restart-button {
       align-self: flex-end; background: #102b3c; border-color: #60eaff;
-      color: #8af0ff; font-weight: 800; text-align: center;
-      padding: 11px 18px;
+      color: #8af0ff; font-weight: 800; text-align: center; padding: 11px 18px;
     }
     .end-modal { align-items: center; justify-content: center; text-align: center; }
     .end-title {
@@ -110,9 +124,11 @@
       <p id="quiz-question" class="quiz-question"></p>
       <div id="quiz-options" class="quiz-options"></div>
       <p id="quiz-feedback" class="quiz-feedback" aria-live="polite" hidden></p>
-      <p id="quiz-mnemonic" class="quiz-mnemonic" hidden></p>
       <p id="quiz-hint" class="quiz-hint">Antwort per Klick oder Taste 1, 2 oder 3.</p>
-      <button id="quiz-continue" class="continue-button" type="button" hidden>Weiter zur nächsten Welle</button>
+      <button id="quiz-continue" class="continue-button" type="button" hidden>
+        <span id="quiz-mnemonic" class="quiz-mnemonic" hidden></span>
+        <span id="quiz-continue-label" class="continue-label"></span>
+      </button>
     </section>
     <section id="end-modal" class="end-modal" role="dialog" aria-modal="true" aria-labelledby="end-title" hidden>
       <h1 id="end-title" class="end-title"></h1>
@@ -138,6 +154,7 @@
     const quizMnemonic = document.getElementById("quiz-mnemonic");
     const quizHint = document.getElementById("quiz-hint");
     const quizContinue = document.getElementById("quiz-continue");
+    const quizContinueLabel = document.getElementById("quiz-continue-label");
     const endModal = document.getElementById("end-modal");
     const endTitle = document.getElementById("end-title");
     const endSummary = document.getElementById("end-summary");
@@ -409,7 +426,9 @@
       quizMnemonic.textContent = activeQuiz.mnemonic;
       quizMnemonic.hidden = false;
       quizHint.hidden = true;
-      quizContinue.textContent = wave === WAVE_COUNT ? "Endboss herausfordern" : "Weiter zur nächsten Welle";
+      quizContinueLabel.textContent = wave === WAVE_COUNT
+        ? "Merksatz annehmen · Endboss herausfordern"
+        : "Merksatz annehmen · Weiter zur nächsten Welle";
       quizContinue.hidden = false;
       quizContinue.focus();
     }

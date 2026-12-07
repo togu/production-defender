@@ -53,6 +53,7 @@
     let score = 0, highScore = Number(localStorage.getItem("productionDefenderHighScore") || 0);
     let lives = 3, integrity = 100, wave = 1, gameState = "playing", spawnTimer = 0, powerTimer = 0;
     let autoFire = false, shield = false, rapidUntil = 0, lastShot = 0;
+    let powerShotCharge = 1;
     let shake = 0, flash = 0, elapsed = 0, lastTime = 0;
     let muted = false, audioCtx = null;
 
@@ -78,6 +79,10 @@
       osc.start(now); osc.stop(now + duration);
     }
     function shootSound() { tone(440, 0.055, "square", 0.025, 180); }
+    function powerShotSound() {
+      tone(220, 0.13, "sawtooth", 0.045, 420);
+      tone(880, 0.1, "square", 0.025, -360);
+    }
     function explodeSound() { tone(90, 0.18, "sawtooth", 0.05, -55); }
     function powerSound() { tone(660, 0.16, "square", 0.035, 440); }
     function gameOverSound() {
@@ -105,6 +110,7 @@
     function reset() {
       score = 0; lives = 3; integrity = 100; wave = 1; elapsed = 0;
       spawnTimer = 0; powerTimer = 0; rapidUntil = 0;
+      powerShotCharge = 1;
       shield = false; enemies = []; bullets = []; particles = []; powerups = [];
       player.x = W / 2; gameState = "playing"; lastTime = performance.now();
     }
@@ -119,8 +125,19 @@
       const cooldown = now < rapidUntil ? 85 : 260;
       if (now - lastShot < cooldown) return;
       lastShot = now;
-      bullets.push({ x: player.x - 3, y: player.y - 18, w: 6, h: 16, vy: -650 });
-      shootSound();
+      const powered = powerShotCharge >= 1;
+      if (powered) powerShotCharge = 0;
+      bullets.push({
+        x: player.x - (powered ? 5 : 3),
+        y: player.y - (powered ? 22 : 18),
+        w: powered ? 10 : 6,
+        h: powered ? 24 : 16,
+        vy: -650,
+        damage: powered ? 2 : 1,
+        powered
+      });
+      if (powered) powerShotSound();
+      else shootSound();
     }
 
     function spawnEnemy() {
@@ -203,6 +220,7 @@
       player.x += ((right ? 1 : 0) - (left ? 1 : 0)) * player.speed * dt;
       player.x = Math.max(player.w / 2 + 8, Math.min(W - player.w / 2 - 8, player.x));
       if (autoFire || keys.has(" ")) shoot();
+      else powerShotCharge = Math.min(1, powerShotCharge + dt);
 
       spawnTimer -= dt;
       if (spawnTimer <= 0) {
@@ -243,8 +261,10 @@
           const e = enemies[j];
           if (rects(b, e)) {
             bullets.splice(i, 1); consumed = true;
-            e.hp--;
-            particlesBurst(b.x + b.w / 2, b.y, ["#61efff", "#fff7a1", "#ff5fd8"], 7);
+            e.hp -= b.damage;
+            particlesBurst(b.x + b.w / 2, b.y,
+              b.powered ? ["#fff36a", "#ff9f43", "#ffffff"] : ["#61efff", "#fff7a1", "#ff5fd8"],
+              b.powered ? 14 : 7);
             shake = Math.max(shake, 3);
             if (e.hp <= 0) {
               const points = e.type === "Freitag-17-Uhr-Deploy" ? 300 :
@@ -402,6 +422,15 @@
       } else if (shield) {
         ctx.fillStyle = "#67ffcf"; ctx.textAlign = "right"; ctx.fillText("UNIT-TEST SHIELD", W-24, 575);
       }
+      ctx.textAlign = "center";
+      ctx.fillStyle = powerShotCharge >= 1 ? "#ffe66d" : "#8490a8";
+      ctx.fillText(powerShotCharge >= 1 ? "POWER SHOT READY" : "POWER SHOT CHARGING", W/2, 575);
+      ctx.fillStyle = "#26324c";
+      roundedRect(W/2-75, 585, 150, 6, 3); ctx.fill();
+      ctx.fillStyle = powerShotCharge >= 1 ? "#ffe66d" : "#7c88a0";
+      if (powerShotCharge > 0) {
+        roundedRect(W/2-75, 585, 150 * powerShotCharge, 6, 3); ctx.fill();
+      }
     }
 
     function draw() {
@@ -420,9 +449,12 @@
 
       enemies.forEach(drawEnemy);
       powerups.forEach(drawPowerup);
-      ctx.fillStyle = "#dffcff";
-      ctx.shadowBlur = 12; ctx.shadowColor = "#80efff";
-      bullets.forEach(b => ctx.fillRect(b.x, b.y, b.w, b.h));
+      bullets.forEach(b => {
+        ctx.fillStyle = b.powered ? "#fff36a" : "#dffcff";
+        ctx.shadowBlur = b.powered ? 18 : 12;
+        ctx.shadowColor = b.powered ? "#ff9f43" : "#80efff";
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+      });
       ctx.shadowBlur = 0;
       particles.forEach(p => {
         ctx.globalAlpha = Math.max(0, p.life / p.maxLife);

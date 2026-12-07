@@ -4,4 +4,4 @@ A tiny, standalone retro arcade game. Open `production-defender.html` locally, o
 
 Move with **← / →** or **A / D**, fire with **Space**, and toggle auto-fire with **F**. After one second without firing, your next shot is a stronger, distinctively sounding power shot.
 
-Clear eight incidents in each of the **10 waves** and answer the AI-Coach quiz between waves. Correct answers award 250 points and a shield for the next wave. Use **1 / 2 / 3** to answer, **Enter / Space** to continue, and **N** to demo the current wave's quiz.
+Clear twelve incidents in each of the **10 waves** and answer the AI-Coach quiz between waves. The background gradually brightens a little as waves progress. Correct answers award 250 points and a shield for the next wave. Use **1 / 2 / 3** to answer, **Enter / Space** to continue, and **N** to demo the current wave's quiz.

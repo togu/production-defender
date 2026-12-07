@@ -144,7 +144,7 @@
     const coachScore = document.getElementById("coach-score");
     const restartButton = document.getElementById("restart");
 
-    const W = 960, H = 600, WAVE_COUNT = 10, ENEMIES_PER_WAVE = 8, keys = new Set();
+    const W = 960, H = 600, WAVE_COUNT = 10, ENEMIES_PER_WAVE = 12, keys = new Set();
     let score = 0, highScore = Number(localStorage.getItem("productionDefenderHighScore") || 0);
     let lives = 3, integrity = 100, wave = 1, gameState = "playing", spawnTimer = 0, powerTimer = 0;
     let waveSpawned = 0, correctAnswers = 0, activeQuiz = null, quizAnswered = false;
@@ -765,7 +765,9 @@
       ctx.save();
       if (shake > 0) ctx.translate((Math.random()-.5)*shake, (Math.random()-.5)*shake);
       const bg = ctx.createLinearGradient(0, 58, 0, H);
-      bg.addColorStop(0, "#090d20"); bg.addColorStop(1, "#03050d");
+      const brightness = (wave - 1) / (WAVE_COUNT - 1);
+      bg.addColorStop(0, `rgb(${9 + Math.round(8 * brightness)}, ${13 + Math.round(8 * brightness)}, ${32 + Math.round(10 * brightness)})`);
+      bg.addColorStop(1, `rgb(${3 + Math.round(6 * brightness)}, ${5 + Math.round(7 * brightness)}, ${13 + Math.round(9 * brightness)})`);
       ctx.fillStyle = bg; ctx.fillRect(-20, -20, W+40, H+40);
 
       ctx.strokeStyle = "#263a6266"; ctx.lineWidth = 1;
